@@ -10953,7 +10953,7 @@ Also, ignores heartbeats not from our target system'''
         # Remember the frame asked for: this method replaces the model with
         # the JSON one, which a restart would otherwise read back as the frame.
         asked = start_sitl_args.get("model")
-        if asked and asked != godot_physics.SITL_MODEL:
+        if asked and not godot_physics.is_sitl_model(asked):
             self.godot_frame = asked
         frame = self.godot_frame or self.frame
         model = self.godot_model or godot_physics.model_for(vehicle, frame)
@@ -10964,6 +10964,9 @@ Also, ignores heartbeats not from our target system'''
             self.progress("No Godot model for frame %s; using SITL's own physics (Godot has %s)" %
                           (frame, ", ".join(godot_physics.frames_for(vehicle))), send_statustext=False)
             return
+        if godot_physics.JOLT:
+            godot_physics.check_jolt_binary(self.binary)
+            godot_physics.bake(model)
         if self.godot_backend is None:
             self.godot_backend = godot_physics.backend_for(
                 self.buildlogs_path("godot-%s.log" % vehicle),
@@ -10985,7 +10988,10 @@ Also, ignores heartbeats not from our target system'''
                                  water=godot_physics.water_for(vehicle, frame),
                                  wind=godot_physics.wind_for(vehicle, frame),
                                  world=self.godot_world)
-        start_sitl_args["model"] = godot_physics.SITL_MODEL
+        start_sitl_args["model"] = godot_physics.sitl_model(model, reversed_servos,
+                                                            wind=godot_physics.wind_for(vehicle, frame),
+                                                            water=godot_physics.water_for(vehicle, frame),
+                                                            launcher=godot_physics.launcher_for(vehicle, frame))
         # SITL looks up a frame's default parameters by model name, which
         # for JSON matches no frame, so pass them explicitly
         defaults = start_sitl_args.get("defaults_filepath") or []
@@ -11020,7 +11026,7 @@ Also, ignores heartbeats not from our target system'''
         if self.godot_test_name:
             self.godot_backend.set_test(self.godot_test_name)
         if self.godot_vehicles > 1:
-            self.start_godot_bystanders(start_sitl_args["defaults_filepath"], home)
+            self.start_godot_bystanders(start_sitl_args["defaults_filepath"], home, start_sitl_args["model"])
 
     def install_godot_impact_watch(self):
         '''fail the current step as soon as the backend reports the vehicle
@@ -11134,13 +11140,13 @@ Also, ignores heartbeats not from our target system'''
             shutil.copy(lua, os.path.join("scripts", "godot_%s.lua" % model))
             atexit.register(godot_physics.clear_lua, os.getcwd())  # not left for the next SITL here
 
-    def start_godot_bystanders(self, defaults, home):
+    def start_godot_bystanders(self, defaults, home, model):
         '''extra SITLs for the Godot vehicles flying alongside the one under
         test. The shared world steps only when they all run, and the mirror
         sends them everything the test sends, so they fly it too.'''
         import atexit
         import subprocess
-        config = (self.godot_vehicles, tuple(defaults), home)
+        config = (self.godot_vehicles, tuple(defaults), home, model)
         if (self.godot_bystanders_config == config and
                 all(p.poll() is None for p, _c, _d in self.godot_bystanders)):
             return
@@ -11161,7 +11167,7 @@ Also, ignores heartbeats not from our target system'''
                 f.write("ALT_OFFSET %u\n" % (5 * n))
             log = open(os.path.join(d, "sitl.log"), "w")
             p = subprocess.Popen([self.binary, "-w", "-I%u" % n,
-                                  "--model", godot_physics.SITL_MODEL,
+                                  "--model", model,  # JSON, or with --godot-fast a world of its own
                                   "--home", str(home or "-35.363261,149.165230,584,353"),
                                   "--speedup", str(self.speedup),
                                   "--defaults", ",".join(list(defaults) + [tier])],

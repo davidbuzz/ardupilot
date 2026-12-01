@@ -36,6 +36,7 @@ import quadplane
 import rover
 import sailboat
 
+from pysim import godot as godot_physics
 from pysim import util
 from vehicle_test_suite import Test
 
@@ -1049,21 +1050,33 @@ if __name__ == "__main__":
     group_sim.add_option("--godot",
                          action='store_true',
                          default=False,
-                         help='take the vehicle physics from the Godot and Jolt backend in '
-                         'libraries/SITL_Godot instead of SITL itself; '
-                         'needs Godot 4.4 or later on the PATH or in $GODOT')
+                         help='two processes: take the vehicle physics from the Godot '
+                         'backend in libraries/SITL_Godot instead of SITL itself; '
+                         'needs Godot 4.4 or later on the PATH or in $GODOT. See --godot-fast')
     group_sim.add_option("--godot-headless",
                          action='store_true',
                          default=False,
                          help='with --godot, run the backend without its window, '
-                         'which is faster and needs no display')
+                         'which is faster and needs no display; with --godot-fast, '
+                         'start no viewer')
+    group_sim.add_option("--godot-fast",
+                         dest='godot_fast',
+                         action='store_true',
+                         default=False,
+                         help='one process: SITL itself steps the libraries/SITL_Godot '
+                         'model, with Jolt, and Godot only draws it in a viewer. About '
+                         'five times faster than --godot, but each vehicle is alone in '
+                         'its own world (lonely vehicles, but fast) and the viewer shows '
+                         'bodies only. Needs native/build_jolt.sh run once')
     group_sim.add_option("--godot-vehicles",
                          dest='godot_vehicles',
                          type='int',
                          default=1,
                          help='with --godot, this many vehicles (up to 5) share the '
                          'world on consecutive SITL instances, and every one is sent '
-                         'the same commands and RC as the vehicle under test')
+                         'the same commands and RC as the vehicle under test. With '
+                         '--godot-fast each is in a world of its own: they are drawn '
+                         'together and pass through each other')
     group_sim.add_option("--godot-spacing",
                          dest='godot_spacing',
                          type='string',
@@ -1166,6 +1179,13 @@ if __name__ == "__main__":
     parser.add_option_group(group_completion)
 
     opts, args = parser.parse_args()
+
+    if opts.godot_fast:
+        try:
+            godot_physics.use_jolt()
+        except FileNotFoundError as e:
+            parser.error(str(e))
+        opts.godot = True  # the same models, parameters and tests
 
     # canonicalise on opts.debug:
     if opts.debug is None and opts.no_debug is None:
