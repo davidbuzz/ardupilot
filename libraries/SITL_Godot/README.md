@@ -295,6 +295,44 @@ vehicle: it builds each firmware in turn and flies its tests with
 which failed. `SPEEDUP=` in the environment overrides the speed, and its
 arguments, such as `--godot-headless`, are passed on to `autotest.py`.
 
+#### `--godot-fast`: the same models, stepped inside SITL
+
+`--godot` is two processes: Godot steps the physics and draws it, and
+SITL talks to it a packet a step. `--godot-fast` is one: SITL steps a baked copy
+of the model itself, with the same Jolt engine, and Godot only draws what
+SITL tells it. It is experimental.
+
+| | `--godot` | `--godot-fast` |
+| --- | --- | --- |
+| Physics runs in | Godot, a second process | the SITL binary |
+| Speed | about 10 times real time | 50 or more |
+| Several vehicles | up to five in one world, which can collide | up to five drawn together, each in a world of its own: they pass through each other |
+| The window shows | everything: surfaces, propellers, tilting motors | each body where it is, nothing moving on it |
+| Without a window | `--godot-headless` | `--godot-fast --godot-headless`: no Godot runs at all |
+
+```sh
+libraries/SITL_Godot/native/build_jolt.sh       # once: the stepper's library
+Tools/autotest/autotest.py --godot-fast build.Plane test.Plane.TakeoffBungee
+Tools/autotest/autotest.py --godot-fast --godot-headless --speedup=50 test.Plane.TakeoffBungee
+Tools/autotest/sim_vehicle.py -v ArduPlane -f plane-3d --godot-fast --map --console
+libraries/SITL_Godot/test-all.sh --godot-fast
+```
+
+- The firmware has to be built with `--godot-fast` too: that is what links the
+  stepper in. A binary built without it is refused, with a message.
+- The models are baked by Godot (`native/bake.gd`) the first time, and
+  again when a model or the loader changes, so Godot is still needed
+  once even for `--godot-fast --godot-headless`.
+- `--godot --godot-fast` means `--godot-fast`.
+- Several vehicles (`--godot-vehicles 3` with `autotest.py`, `-n 3` with
+  `sim_vehicle.py`) each run in their own SITL and their own world. The one
+  viewer draws them together, `--spacing` apart as `--godot` spawns them,
+  but they cannot touch, and nothing holds their clocks together beyond
+  each keeping to the speedup asked. See `future-work.md`.
+- Everything `--godot-fast` cannot do is listed in `godot_fast.md`.
+- `test-all.sh --godot-fast` asks each test for its own speedup, the fastest it
+  was measured to hold; `SPEEDUP=` still overrides them all.
+
 `--godot-headless` runs the autotest backend without its window. A test
 which asks for a frame with no Godot model falls back to SITL's own
 physics and says so. `plane-elevrev`, the default for the ArduPlane
@@ -866,6 +904,10 @@ down when trying to run `--speedup` at 10 or above, try using
   for use without Godot
 - getting anything over `--speedup=10` to work; perhaps `--headless`
   might help, or a backend linking Jolt directly
+- low priority: a video of a CI flight to review afterwards. Render
+  off-screen and record with Godot's Movie Maker: run without
+  `--headless` under a virtual display (`xvfb-run`) with software
+  rendering, and add `--write-movie flight.avi`
 
 ## Other related work
 

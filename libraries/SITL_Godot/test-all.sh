@@ -4,16 +4,30 @@
 # Part of ArduPilot and released under its licence: see COPYING.txt.
 
 # One autotest per Godot backend airframe; the list builds each vehicle
-# before its tests. usage: test-all.sh [autotest.py options]
+# before its tests. usage: test-all.sh [--godot-fast [--godot-headless]] [autotest.py options]
 set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 # cores a build may use; with no limit it takes every core on the machine
 BUILD_JOBS=${BUILD_JOBS:-6}
 
-# Speedup a test asks SITL for: ten keeps a test watchable. The physics
-# sets its own ceiling under this.
-SPEEDUP=${SPEEDUP:-10}
+declare -A TEST_SPEEDUPS=( # Jolt in SITL: each test's fastest held
+    [test.Copter.TakeoffAlt]=75
+    [test.Helicopter.PosHoldTakeOff]=85
+    [test.Plane.TakeoffTakeoff1]=50
+    [test.Plane.AerobaticsScripting]=50
+    [test.Plane.TakeoffBungee]=50
+    [test.Plane.GliderDrop]=50
+    [test.QuadPlane.Mission]=50
+    [test.Rover.DriveRTL]=70
+    [test.Rover.DriveMotorBoat]=80
+    [test.BalanceBot.DriveRTL]=50
+    [test.Sailboat.DriveRTL]=60
+    [test.Hexapod.Walk]=50
+    [test.Sub.DiveMission]=50
+    [test.Tracker.TrackPlane]=50
+    [test.Blimp.FourMotorHold]=70
+)
 
 # Seconds a test may run before timeout kills its process group, SITL
 # and backend included. It is there to catch a hang, so tests which fly
@@ -72,6 +86,12 @@ TESTS=(
 
 )
 
+JOLT="" # --godot-fast builds; else Godot steps
+PHYSICS=--godot
+for a in "$@"; do
+    [[ $a == --godot-fast ]] && JOLT=--godot-fast && PHYSICS="" # the flag itself rides in "$@"
+done
+
 KNOWN_MARGINAL=()
 
 FAILED=()
@@ -82,6 +102,8 @@ for entry in "${TESTS[@]}"; do
     model=${model#"$t"}          # no "|" in the entry: no model named
     model_arg=()
     label="$t"
+    speedup=${SPEEDUP:-10} # --godot: ten is watchable
+    [ -n "$JOLT" ] && speedup=${SPEEDUP:-${TEST_SPEEDUPS[$t]:-50}} # SPEEDUP=n overrides
     if [ -n "$model" ]; then
         model_arg=(--godot-model "$model")
         label="$t on $model"
@@ -91,10 +113,10 @@ for entry in "${TESTS[@]}"; do
     if [[ $t == build.* ]]; then
         # a build is not a test: it wants no physics backend, and a cold
         # one takes far longer than a test is allowed to run
-        Tools/autotest/autotest.py -j"${BUILD_JOBS:-6}" --no-debug "$t" || rc=$?  # optimised: autotest builds -O0 otherwise
+        Tools/autotest/autotest.py -j"${BUILD_JOBS:-6}" --no-debug $JOLT "$t" || rc=$?  # optimised: autotest builds -O0 otherwise
     else
         timeout --kill-after=10 "${TEST_TIMEOUTS[$t]:-$TEST_TIMEOUT}" \
-            Tools/autotest/autotest.py --godot --no-debug --speedup="$SPEEDUP" \
+            Tools/autotest/autotest.py $PHYSICS --no-debug --speedup="$speedup" \
             ${model_arg[@]+"${model_arg[@]}"} \
             "$@" "$t" || rc=$?
     fi
