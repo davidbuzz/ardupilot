@@ -38,6 +38,9 @@ WIND = "0,180,0.2"  # speed,direction,variance
 
 
 class AutoTestPlane(vehicle_test_suite.TestSuite):
+    def sitl_streamrate(self):
+        return 5 if self.godot else 10  # ten floods the harness at 50x
+
     @staticmethod
     def get_not_armable_mode_list():
         return []
@@ -4395,7 +4398,6 @@ return update()
             "INS_TCAL1_TMAX": 42,
             "INS_TCAL2_ENABLE": 2,
             "INS_TCAL2_TMAX": 42,
-            "SIM_SPEEDUP": 200,
         })
         self.set_parameter("LOG_DISARMED", 1)
         self.reboot_sitl()
@@ -7569,7 +7571,6 @@ return update()
             "TRIK1_ID": 72,
             "RC7_OPTION" : 300, # activation switch
             "RC9_OPTION" : 301, # selection switch
-            "SIM_SPEEDUP": 5, # need to give some cycles to lua
         })
 
         self.wait_ready_to_arm()
@@ -15443,7 +15444,6 @@ return update, 200
 
         self.set_parameters({
             "SCR_ENABLE": 1,
-            "SIM_SPEEDUP": 20, # need to give some cycles to lua
             "RC7_OPTION": 301,
         })
 

@@ -43,6 +43,9 @@ SITL_START_HEADING = 246
 
 
 class AutoTestRover(vehicle_test_suite.TestSuite):
+    def sitl_streamrate(self):
+        return 5 if self.godot else 10  # ten floods the harness at 50x
+
     @staticmethod
     def get_not_armable_mode_list():
         return ["RTL", "SMART_RTL"]
@@ -7251,7 +7254,6 @@ return update()
         self.set_parameters({
             "SCR_ENABLE": 1,
             "SCR_VM_I_COUNT": 1000000,
-            "SIM_SPEEDUP": 20,
             "NET_ENABLE": 1,
         })
 
@@ -7285,7 +7287,6 @@ return update()
         self.set_parameters({
             "SCR_ENABLE": 1,
             "SCR_VM_I_COUNT": 1000000,
-            "SIM_SPEEDUP": 20,
             "NET_ENABLE": 1,
             "SERIAL5_PROTOCOL": 48,
         })
